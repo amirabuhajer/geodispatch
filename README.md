@@ -6,7 +6,11 @@
 [![Node.js](https://img.shields.io/badge/Node.js-20%20%7C%2022-339933.svg)](https://nodejs.org/)
 [![Tests](https://img.shields.io/badge/Tests-36%20Passing-brightgreen.svg)](#testing)
 
-**GeoDispatch** is a production-grade, real-time geospatial ride-hailing dispatch engine and live Greater Toronto Area (GTA) dispatch simulator built in **strict TypeScript** — implementing its core spatial indexing, Geohash encoding, optimal bipartite matching, and dynamic surge pricing algorithms **entirely from scratch** with zero third-party geospatial or optimization libraries.
+**GeoDispatch** is a real-time geospatial ride-matching engine and live Greater Toronto Area (GTA) dispatch simulator built in **strict TypeScript** — implementing spatial Quadtree indexing, Base32 Geohash, Hungarian bipartite matching, and dynamic surge pricing from scratch.
+
+## Why I Built This
+
+During my co-op at **PocketRide**, I worked on automated ride-matching and fare estimation using real-time GPS data. After shipping those features, I kept wondering how much faster spatial indexing actually gets at city scale and how much pickup wait time you can save when you batch-match riders optimally instead of greedily grabbing the closest car one by one. I built GeoDispatch from scratch—no third-party geo or optimization libraries—so I could benchmark Quadtree KNN against linear scans and watch greedy vs. Hungarian matching play out live on a Toronto map.
 
 ---
 
