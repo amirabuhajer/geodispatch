@@ -6,15 +6,15 @@
 [![Node.js](https://img.shields.io/badge/Node.js-20%20%7C%2022-339933.svg)](https://nodejs.org/)
 [![Tests](https://img.shields.io/badge/Tests-36%20Passing-brightgreen.svg)](#testing)
 
-**GeoDispatch** is a real-time geospatial ride-matching engine and live Greater Toronto Area (GTA) dispatch simulator built in **strict TypeScript** — implementing spatial Quadtree indexing, Base32 Geohash, Hungarian bipartite matching, and dynamic surge pricing from scratch.
+How does a ride-hailing app match drivers across a busy city without making everyone wait forever? **GeoDispatch** is a real-time geospatial ride-matching engine and live Toronto simulator built in **strict TypeScript**, with spatial Quadtree indexing, Base32 Geohash, Hungarian bipartite matching, and dynamic surge pricing written from scratch.
 
 ## Why I Built This
 
-During my co-op at **PocketRide**, I worked on automated ride-matching and fare estimation using real-time GPS data. After shipping those features, I kept wondering how much faster spatial indexing actually gets at city scale and how much pickup wait time you can save when you batch-match riders optimally instead of greedily grabbing the closest car one by one. I built GeoDispatch from scratch—no third-party geo or optimization libraries—so I could benchmark Quadtree KNN against linear scans and watch greedy vs. Hungarian matching play out live on a Toronto map.
+During my co-op at **PocketRide**, I worked on automated ride-matching and fare estimation using real-time GPS data. After shipping those features, I kept wondering how much faster spatial indexing actually gets at city scale, and how much pickup wait time you can save when you batch-match riders optimally instead of greedily grabbing the closest car one by one. I built GeoDispatch from scratch (no third-party geo or optimization libraries) so I could benchmark Quadtree KNN against linear scans and watch greedy vs. Hungarian matching play out live on a Toronto map.
 
 ---
 
-## Key Engineering Highlights
+## What's Inside
 
 | Subsystem | From-Scratch Implementation | Why It Matters |
 | :--- | :--- | :--- |
@@ -23,8 +23,8 @@ During my co-op at **PocketRide**, I worked on automated ride-matching and fare 
 | **Spatial Quadtree Index** | [`src/geo/quadtree.ts`](./src/geo/quadtree.ts) | Dynamic 2D Quadtree with $O(1)$ in-cell vehicle updates, hysteresis subtree collapse, exact geodesic `queryRadius`, and binary min-heap best-first `kNearest` delivering **up to 484× speedup** over linear scans at 25,000 drivers. |
 | **Hungarian Assignment** | [`src/dispatch/hungarian.ts`](./src/dispatch/hungarian.ts) | $O(\min(R, C)^2 \cdot \max(R, C))$ Kuhn-Munkres shortest-augmenting-path solver supporting rectangular matrices ($R \neq C$) and prohibited (`Infinity`) edges while maximizing valid match cardinality first. |
 | **Switchable Ride Matcher** | [`src/dispatch/matcher.ts`](./src/dispatch/matcher.ts) | Live toggling and head-to-head benchmarking between **FIFO Greedy KNN** and **Hungarian Batch-Optimal** matching combining pickup ETA, driver rating, and vehicle tier (`standard`, `ev`, `xl`). |
-| **Dynamic Surge & Ontario Fares** | [`src/pricing/surge.ts`](./src/pricing/surge.ts) | Geohash precision-6 supply/demand bucketing with 8-neighbor spatial smoothing (`1.0×`–`3.0×`), event spikes, and transparent CAD fare quotes including **13% Ontario HST**. |
-| **Live City Dashboard** | [`public/`](./public) | Zero-dependency HTML5 Canvas Toronto dispatch map streamed over WebSocket (`/ws` every 400 ms), click-to-spawn ride requests, live algorithm benchmark lab, automatic light/dark mode (`light-dark()` + `prefers-color-scheme`), and accessible container-query tables. |
+| **Dynamic Surge & Ontario Fares** | [`src/pricing/surge.ts`](./src/pricing/surge.ts) | Geohash precision-6 supply/demand bucketing with 8-neighbor spatial smoothing (`1.0×` to `3.0×`), event spikes, and transparent CAD fare quotes including **13% Ontario HST**. |
+| **Live City Dashboard** | [`public/`](./public) | Zero-dependency HTML5 Canvas Toronto dispatch map streamed over WebSocket (`/ws` every 400 ms), click-to-spawn ride requests, live algorithm benchmark lab, automatic light/dark mode, and responsive tables. |
 
 ---
 
@@ -33,7 +33,7 @@ During my co-op at **PocketRide**, I worked on automated ride-matching and fare 
 ```mermaid
 flowchart LR
     subgraph Sim["Toronto City Simulator (src/sim/simulator.ts)"]
-        Fleet["Moving Fleet (60–200 Drivers)"]
+        Fleet["Moving Fleet (60-200 Drivers)"]
         Riders["Stochastic & Click-Spawned Requests"]
     end
 
@@ -72,7 +72,7 @@ flowchart LR
 
 ## Measured Benchmarks
 
-All benchmarks below were captured directly via `npm run bench` on Node.js v22.20.0 (Apple Silicon, deterministic PRNG seed `20260401`). Every Quadtree benchmark run verifies **100% exact k-NN parity** against the linear brute-force baseline.
+All benchmarks below were captured directly via `npm run bench` on Node.js v22.20.0 (Apple Silicon, deterministic PRNG seed `20260401`). Every Quadtree run verifies **100% exact k-NN parity** against the linear brute-force baseline.
 
 ### 1. Spatial Quadtree vs. Brute-Force $O(N)$ k-NN (`k = 5`, 150 queries/scale)
 
@@ -83,8 +83,8 @@ All benchmarks below were captured directly via `npm run bench` on Node.js v22.2
 | **10,000** | 2.31 ms | 0.0086 ms | 0.0141 ms | 1.8142 ms | **211.84×** | PASS |
 | **25,000** | 6.02 ms | **0.0121 ms** | **0.0170 ms** | 5.8662 ms | **484.42×** | PASS |
 
-> **Why is Quadtree pruning 100% exact on a sphere?**  
-> On a curved Earth, clamping latitude to a bounding box does not always yield the true minimum geodesic distance to a meridian at high/mid latitudes (like Toronto at 43.65°N). `minDistanceToBoxKm` in [`src/geo/haversine.ts`](./src/geo/haversine.ts) evaluates the exact spherical meridian extremum $\varphi^* = \operatorname{atan2}(\tan \varphi_0, \cos \Delta\lambda)$ clamped to the box, guaranteeing a strict geodesic lower bound so branch-and-bound pruning never drops a true nearest neighbor.
+> **Why Quadtree pruning stays 100% exact on a curved Earth:**  
+> Clamping latitude directly to a bounding box doesn't always give the true minimum geodesic distance to a meridian at Toronto's latitude (43.65°N). `minDistanceToBoxKm` in [`src/geo/haversine.ts`](./src/geo/haversine.ts) computes the exact spherical meridian extremum $\varphi^* = \operatorname{atan2}(\tan \varphi_0, \cos \Delta\lambda)$ clamped to the box, guaranteeing a strict lower bound so branch-and-bound pruning never drops a true nearest neighbor.
 
 ### 2. Greedy FIFO vs. Hungarian (Kuhn-Munkres) Batch-Optimal Dispatch (12-trial average)
 
@@ -108,11 +108,11 @@ npm run build
 npm start
 ```
 
-Open **http://localhost:3000** to explore the live Toronto dispatch map:
-- **Click anywhere on the canvas** to spawn a ride request (`Standard`, `EV`, or `XL`), receive an instant Ontario fare breakdown (including surge and 13% HST), and watch the nearest/optimal driver dispatch to pick up the rider.
-- Toggle **Greedy KNN** vs. **Hungarian Optimal** dispatch in real time.
-- Click **Trigger Surge Event** to inject a 14-rider rush around Scotiabank Arena / Union Station and watch Geohash-6 neighbor smoothing ripple across the heatmap.
-- Run live **Greedy vs. Hungarian Comparisons** and **1k–25k Spatial Index Benchmarks** directly from the UI.
+Open **http://localhost:3000** to play with the live Toronto dispatch map:
+- **Click anywhere on the canvas** to spawn a ride request (`Standard`, `EV`, or `XL`), get an instant Ontario fare breakdown (including surge and 13% HST), and watch the matched driver head over.
+- Flip between **Greedy KNN** and **Hungarian Optimal** dispatch in real time.
+- Hit **Trigger Surge Event** to drop a 14-rider rush around Scotiabank Arena / Union Station and watch Geohash-6 neighbor smoothing ripple across the heatmap.
+- Run live **Greedy vs. Hungarian Comparisons** and **1k to 25k Spatial Index Benchmarks** right from the browser.
 
 ### Docker & Docker Compose
 ```bash
@@ -166,7 +166,7 @@ curl -s -X POST http://localhost:3000/api/sim/config \
 
 ## Testing
 
-GeoDispatch uses Node.js's built-in `node:test` and `node:assert/strict` runner with zero external test framework overhead:
+GeoDispatch uses Node's built-in `node:test` and `node:assert/strict` runner with zero external test framework overhead:
 
 ```bash
 npm test       # Compiles strict TypeScript & runs all 36 tests (~230ms)
@@ -174,13 +174,13 @@ npm run bench  # Reproduces Spatial Quadtree & Hungarian dispatch benchmarks
 ```
 
 Test coverage spans **7 suites / 36 tests**:
-- [`tests/haversine.test.ts`](./tests/haversine.test.ts) — Geodesic accuracy, bearings, projection round-trips, spherical bbox enclosure, and randomized `minDistanceToBoxKm` lower-bound verification.
-- [`tests/geohash.test.ts`](./tests/geohash.test.ts) — Canonical Base32 vectors (`ezs42`, Toronto, SF, London), global round-trip bounds, 8-neighbor geometry across border characters, and input validation.
-- [`tests/quadtree.test.ts`](./tests/quadtree.test.ts) — Insert/update/relocate/collapse lifecycle and 100% exact `queryRadius` & `kNearest` (with and without predicates) parity against brute force across 2,000 points.
-- [`tests/hungarian.test.ts`](./tests/hungarian.test.ts) — Greedy traps, rectangular $R < C$ and $R > C$ matrices, prohibited `Infinity` edges, negative costs, and exhaustive brute-force oracle verification across 25 randomized matrices.
-- [`tests/matcher.test.ts`](./tests/matcher.test.ts) — Vehicle tier rules, spatial greedy trap savings, multi-scenario optimality guarantees, and pickup radius enforcement.
-- [`tests/surge.test.ts`](./tests/surge.test.ts) — `[1.0x, 3.0x]` clamping, 8-neighbor border smoothing, manual event decay, minimum fare adjustments, and exact 13% Ontario HST accounting.
-- [`tests/server.test.ts`](./tests/server.test.ts) — End-to-end HTTP REST and WebSocket (`/ws`) integration tests on an ephemeral server port.
+- [`tests/haversine.test.ts`](./tests/haversine.test.ts): Geodesic accuracy, bearings, projection round-trips, spherical bbox enclosure, and randomized `minDistanceToBoxKm` lower-bound verification.
+- [`tests/geohash.test.ts`](./tests/geohash.test.ts): Canonical Base32 vectors (`ezs42`, Toronto, SF, London), global round-trip bounds, 8-neighbor geometry across border characters, and input validation.
+- [`tests/quadtree.test.ts`](./tests/quadtree.test.ts): Insert/update/relocate/collapse lifecycle and 100% exact `queryRadius` & `kNearest` (with and without predicates) parity against brute force across 2,000 points.
+- [`tests/hungarian.test.ts`](./tests/hungarian.test.ts): Greedy traps, rectangular $R < C$ and $R > C$ matrices, prohibited `Infinity` edges, negative costs, and exhaustive brute-force oracle verification across 25 randomized matrices.
+- [`tests/matcher.test.ts`](./tests/matcher.test.ts): Vehicle tier rules, spatial greedy trap savings, multi-scenario optimality guarantees, and pickup radius enforcement.
+- [`tests/surge.test.ts`](./tests/surge.test.ts): `[1.0x, 3.0x]` clamping, 8-neighbor border smoothing, manual event decay, minimum fare adjustments, and exact 13% Ontario HST accounting.
+- [`tests/server.test.ts`](./tests/server.test.ts): End-to-end HTTP REST and WebSocket (`/ws`) integration tests on an ephemeral server port.
 
 ---
 
