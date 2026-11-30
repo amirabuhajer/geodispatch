@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>GeoDispatch — Real-Time Geospatial Ride-Hailing Dispatch Engine</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-mark" aria-hidden="true">GD</div>
+      <div>
+        <h1 class="brand-title">GeoDispatch</h1>
+        <p class="brand-subtitle">Toronto Real-Time Quadtree KNN · Hungarian Bipartite Dispatch · Geohash Surge</p>
+      </div>
+    </div>
+
+    <div class="header-controls" role="toolbar" aria-label="Dispatch engine controls">
+      <div class="connection-pill" id="connection-pill" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connection-label">Connecting…</span>
+      </div>
+
+      <fieldset class="strategy-toggle">
+        <legend class="sr-only">Matching Strategy</legend>
+        <button type="button" class="seg-btn" id="btn-strategy-greedy" data-strategy="greedy" aria-pressed="false">
+          Greedy KNN
+        </button>
+        <button type="button" class="seg-btn is-active" id="btn-strategy-optimal" data-strategy="batch_optimal" aria-pressed="true">
+          Hungarian Optimal
+        </button>
+      </fieldset>
+
+      <button type="button" class="btn btn-secondary" id="btn-pause">Pause</button>
+      <button type="button" class="btn btn-surge" id="btn-surge">Trigger Surge Event</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- Live KPI Strip -->
+    <section class="kpi-container" aria-label="Live fleet metrics">
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Active Fleet</span>
+          <strong class="kpi-value" id="kpi-fleet">0 / 0</strong>
+          <span class="kpi-meta" id="kpi-fleet-meta">Idle / Total · Quadtree indexed</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Avg Pickup ETA</span>
+          <strong class="kpi-value" id="kpi-eta">—</strong>
+          <span class="kpi-meta" id="kpi-eta-meta">Strategy: batch_optimal</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Peak Surge</span>
+          <strong class="kpi-value" id="kpi-surge">1.00×</strong>
+          <span class="kpi-meta" id="kpi-surge-meta">0 active Geohash-6 zones</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Completed Trips</span>
+          <strong class="kpi-value" id="kpi-completed">0</strong>
+          <span class="kpi-meta" id="kpi-revenue">Gross fare: $0.00 CAD</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Quadtree Speedup</span>
+          <strong class="kpi-value" id="kpi-speedup">Run Bench</strong>
+          <span class="kpi-meta" id="kpi-qt-meta">Depth 0 · 0 nodes</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- Primary Workspace: Live Map + Control/Algorithm Rail -->
+    <section class="workspace-grid" aria-label="Dispatch map and algorithm lab">
+      <!-- Map Card -->
+      <article class="panel map-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Toronto Live Dispatch Map</h2>
+            <p class="panel-desc">Click anywhere on the map to spawn a ride request and watch live matching.</p>
+          </div>
+          <div class="map-toolbar">
+            <label for="tier-select" class="field-inline">
+              <span>Spawn Tier</span>
+              <select id="tier-select">
+                <option value="standard">Standard (1.0×)</option>
+                <option value="ev">EV Green (1.15×)</option>
+                <option value="xl">XL Van (1.45×)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="canvas-shell">
+          <canvas
+            id="dispatch-canvas"
+            width="920"
+            height="580"
+            aria-label="Interactive Toronto geospatial dispatch map showing drivers, riders, dispatch routes, and Geohash surge cells"
+          ></canvas>
+          <div class="map-hud-bar">
+            <span id="map-cursor-readout">Hover map for WGS84 coordinates &amp; Geohash-6</span>
+            <div class="map-legend" aria-label="Map legend">
+              <span class="legend-item"><i class="dot dot-idle"></i>Idle</span>
+              <span class="legend-item"><i class="dot dot-enroute"></i>En Route</span>
+              <span class="legend-item"><i class="dot dot-ontrip"></i>On Trip</span>
+              <span class="legend-item"><i class="dot dot-waiting"></i>Waiting Rider</span>
+              <span class="legend-item"><i class="swatch swatch-surge"></i>Surge Zone</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="toast-banner" id="spawn-feedback" role="status" aria-live="polite" hidden></div>
+      </article>
+
+      <!-- Side Control & Algorithm Lab Rail -->
+      <aside class="side-rail">
+        <!-- Simulation Controls & Ontario Fare Estimator -->
+        <article class="panel control-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Simulation &amp; Ontario Fare Estimator</h2>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset">Reset</button>
+          </div>
+
+          <div class="control-group">
+            <label for="demand-slider" class="slider-label">
+              <span>Stochastic Demand Rate</span>
+              <strong id="demand-value">16 req/min</strong>
+            </label>
+            <input type="range" id="demand-slider" min="0" max="60" step="2" value="16">
+          </div>
+
+          <div class="control-group">
+            <label for="route-preset" class="field-label">Quick Toronto Route Fare Quote (incl. 13% HST)</label>
+            <div class="inline-row">
+              <select id="route-preset">
+                <option value="union-yorkville">Union Station → Yorkville</option>
+                <option value="cntower-uoft">CN Tower → U of T</option>
+                <option value="liberty-distillery">Liberty Village → Distillery</option>
+                <option value="highpark-eaton">High Park → Eaton Centre</option>
+              </select>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-estimate">Quote</button>
+            </div>
+          </div>
+
+          <dl class="fare-breakdown" id="fare-breakdown" aria-label="Estimated Ontario fare breakdown">
+            <div class="fare-row"><dt>Route Distance / Duration</dt><dd id="fare-dist">—</dd></div>
+            <div class="fare-row"><dt>Pickup Zone &amp; Surge</dt><dd id="fare-surge">—</dd></div>
+            <div class="fare-row"><dt>Base + Distance + Time</dt><dd id="fare-base">—</dd></div>
+            <div class="fare-row"><dt>Surge + Booking Fee</dt><dd id="fare-fees">—</dd></div>
+            <div class="fare-row"><dt>Ontario HST (13%)</dt><dd id="fare-hst">—</dd></div>
+            <div class="fare-row fare-total"><dt>Estimated Total (CAD)</dt><dd id="fare-total">—</dd></div>
+          </dl>
+        </article>
+
+        <!-- Algorithm Lab: Hungarian vs Greedy & Spatial Index Benchmarks -->
+        <article class="panel lab-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Algorithm Benchmark Lab</h2>
+              <p class="panel-desc">Execute live server-side proofs on the dispatch &amp; spatial engines.</p>
+            </div>
+          </div>
+
+          <div class="lab-actions">
+            <button type="button" class="btn btn-primary" id="btn-compare">
+              Run Greedy vs Hungarian Comparison
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-spatial-bench">
+              Run Spatial Index Benchmark
+            </button>
+          </div>
+
+          <div class="lab-output" id="compare-output" hidden>
+            <h3 class="sub-title" id="compare-summary-title">Greedy vs. Hungarian Batch Comparison</h3>
+            <div class="compare-cards">
+              <div class="mini-stat">
+                <span>Greedy Avg ETA</span>
+                <strong id="cmp-greedy-eta">—</strong>
+              </div>
+              <div class="mini-stat">
+                <span>Hungarian Avg ETA</span>
+                <strong id="cmp-optimal-eta">—</strong>
+              </div>
+              <div class="mini-stat mini-stat-accent">
+                <span>ETA Reduction</span>
+                <strong id="cmp-eta-savings">—</strong>
+              </div>
+              <div class="mini-stat">
+                <span>Pickup km Saved</span>
+                <strong id="cmp-dist-savings">—</strong>
+              </div>
+            </div>
+            <p class="lab-note" id="cmp-meta-note"></p>
+          </div>
+
+          <div class="lab-output" id="spatial-output" hidden>
+            <h3 class="sub-title">Quadtree vs. Brute-Force O(N) k-NN</h3>
+            <div tabindex="0" role="region" aria-labelledby="bench-table-caption" class="table-wrapper table-wrapper-compact">
+              <table class="data-table bench-table">
+                <caption id="bench-table-caption" class="sr-only">Quadtree versus Brute-Force k-NN latency benchmark results</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Drivers</th>
+                    <th scope="col">Quadtree Avg</th>
+                    <th scope="col">Brute Avg</th>
+                    <th scope="col">Speedup</th>
+                  </tr>
+                </thead>
+                <tbody id="bench-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+      </aside>
+    </section>
+
+    <!-- Live Accessible Tables Section -->
+    <section class="tables-grid" aria-label="Live dispatch and surge telemetry tables">
+      <!-- Active & Recent Rides Table -->
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title" id="rides-table-caption">Live &amp; Recent Dispatch Feed</h2>
+          <span class="badge" id="rides-count-badge">0 rides</span>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="rides-table-caption" class="table-wrapper">
+          <table class="data-table rides-table">
+            <thead>
+              <tr>
+                <th scope="col">Ride</th>
+                <th scope="col">Tier</th>
+                <th scope="col">Status</th>
+                <th scope="col">Geohash-6</th>
+                <th scope="col">Pickup ETA</th>
+                <th scope="col">Surge</th>
+                <th scope="col">Fare (CAD)</th>
+              </tr>
+            </thead>
+            <tbody id="rides-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Geohash-6 Surge Zones Table -->
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title" id="surge-table-caption">Geohash-6 Dynamic Surge Zones</h2>
+          <span class="badge" id="surge-count-badge">0 zones</span>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="surge-table-caption" class="table-wrapper">
+          <table class="data-table surge-table">
+            <thead>
+              <tr>
+                <th scope="col">Zone Hash</th>
+                <th scope="col">Supply</th>
+                <th scope="col">Demand</th>
+                <th scope="col">Multiplier</th>
+                <th scope="col">Level</th>
+              </tr>
+            </thead>
+            <tbody id="surge-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>
+      <strong>GeoDispatch</strong> — Built from scratch in TypeScript by Amir Abu Hajer.
+      Zero third-party geospatial or matching libraries.
+    </p>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

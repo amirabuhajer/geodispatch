@@ -1,0 +1,48 @@
+{
+  "name": "geodispatch",
+  "version": "1.0.0",
+  "description": "Real-time geospatial ride-hailing dispatch engine featuring from-scratch Base32 Geohash, Spatial Quadtree KNN indexing, Hungarian (Kuhn-Munkres) optimal fleet matching, and dynamic surge pricing.",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "dev": "npm run build && node dist/src/server.js",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "bench": "npm run build && node dist/src/bench.js",
+    "clean": "rm -rf dist"
+  },
+  "keywords": [
+    "geospatial",
+    "quadtree",
+    "geohash",
+    "hungarian-algorithm",
+    "kuhn-munkres",
+    "dispatch",
+    "ride-hailing",
+    "surge-pricing",
+    "typescript",
+    "algorithms"
+  ],
+  "author": "Amir Abu Hajer <https://github.com/amirabuhajer>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amirabuhajer/geodispatch.git"
+  },
+  "homepage": "https://github.com/amirabuhajer/geodispatch#readme",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.2"
+  }
+}
